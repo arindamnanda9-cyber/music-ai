@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Music AI</title>
+
+<style>
+body {
+    font-family: Arial;
+    background: #0f172a;
+    color: white;
+    text-align: center;
+    padding: 30px;
+}
+
+button {
+    padding: 10px 20px;
+    margin: 10px;
+    background: #38bdf8;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.card {
+    margin-top: 20px;
+    padding: 20px;
+    background: #1e293b;
+    border-radius: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Music AI</h1>
+
+<input type="file" id="file">
+<br>
+<button onclick="uploadFile()">Upload</button>
+
+<br><br>
+
+<button onclick="startRecording()">Start Recording</button>
+<button onclick="stopRecording()">Stop</button>
+
+<p id="status">Idle</p>
+
+<div class="card">
+    <h3>Result</h3>
+    <p id="desc">---</p>
+    <p id="meta"></p>
+</div>
+
+<script>
+const API = "http://127.0.0.1:8002";
+
+let mediaRecorder;
+let chunks = [];
+
+async function startRecording() {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream);
+    chunks = [];
+
+    mediaRecorder.ondataavailable = e => chunks.push(e.data);
+    mediaRecorder.start();
+
+    document.getElementById("status").innerText = "Recording...";
+}
+
+function stopRecording() {
+    mediaRecorder.stop();
+
+    mediaRecorder.onstop = () => {
+        const blob = new Blob(chunks);
+        sendToBackend(blob);
+    };
+}
+
+function uploadFile() {
+    const file = document.getElementById("file").files[0];
+    if (!file) {
+        alert("Select file first");
+        return;
+    }
+    sendToBackend(file);
+}
+
+async function sendToBackend(file) {
+    document.getElementById("status").innerText = "Analyzing...";
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+        const res = await fetch(API + "/analyze", {
+            method: "POST",
+            body: formData
+        });
+
+        const data = await res.json();
+
+        document.getElementById("status").innerText = "Done";
+
+        if (!data.captured) {
+            document.getElementById("desc").innerText = "No audio detected";
+            return;
+        }
+
+        const c = data.commit;
+
+        document.getElementById("desc").innerText = c.description;
+        document.getElementById("meta").innerText =
+            "BPM: " + c.bpm + " | Key: " + c.key + " | Mood: " + c.mood;
+
+    } catch (err) {
+        console.log(err);
+        document.getElementById("status").innerText = "Error";
+    }
+}
+</script>
+
+</body>
+</html>
